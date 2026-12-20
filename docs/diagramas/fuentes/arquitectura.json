@@ -1,0 +1,339 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "Kiosko: arquitectura de microservicios",
+  "locale": "es",
+  "output": "docs/diagramas/arquitectura.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "auto"
+ },
+ "components": [
+  {
+   "id": "client",
+   "type": "frontend",
+   "label": "Cliente",
+   "sublabel": "IntelliJ .http / Postman",
+   "explanation": "Quien usa la API. Solo conoce una dirección: http://localhost:8080 (el gateway). Envía el JWT en el header Authorization: Bearer <token> en cada petición protegida."
+  },
+  {
+   "id": "gateway",
+   "type": "security",
+   "icon": "gateway",
+   "label": "api-gateway :8080",
+   "sublabel": "JWT + rate limit + rutas",
+   "detail": "Valida firma, exp, iss y aud del JWT con la llave pública (JWKS). Limita /login, /register y /password/* a 10 por minuto por IP (Redis). Enruta por Path a cada servicio.",
+   "explanation": "Spring Cloud Gateway (WebFlux). Primera línea de defensa: un token inválido recibe 401 aquí sin molestar a ningún microservicio. Reenvía el header Authorization intacto para que cada servicio vuelva a validarlo (defensa en profundidad).",
+   "href": "login-2fa.html"
+  },
+  {
+   "id": "auth",
+   "type": "security",
+   "label": "auth-service :8081",
+   "sublabel": "login, JWT RS256, 2FA, correo",
+   "detail": "Único servicio con la llave PRIVADA RSA. Publica la pública en /.well-known/jwks.json.",
+   "explanation": "Registro, login contra auth_db con BCrypt, emisión de access tokens (JWT RS256, 15 min) y refresh tokens con rotación (7 días), 2FA TOTP, verificación de correo, recuperación de contraseña, bloqueo tras 5 intentos.",
+   "drilldowns": [
+    {
+     "href": "login-2fa.html",
+     "label": "Login con 2FA"
+    },
+    {
+     "href": "refresh-rotacion.html",
+     "label": "Refresh y detección de reuso"
+    },
+    {
+     "href": "datos-auth.html",
+     "label": "Tablas de auth_db"
+    }
+   ]
+  },
+  {
+   "id": "catalog",
+   "type": "backend",
+   "label": "catalog-service :8082",
+   "sublabel": "productos y precios oficiales",
+   "explanation": "Fuente de verdad del precio. order-service le pregunta los precios: nunca se acepta el precio que manda el cliente. GET /api/products/{sku} se cachea en Redis 10 minutos."
+  },
+  {
+   "id": "order",
+   "type": "backend",
+   "label": "order-service :8083",
+   "sublabel": "pedidos, inicia la saga",
+   "detail": "POST /api/orders: valida email_verified, consulta precios (circuit breaker), guarda pedido + evento en la outbox en una transacción y responde 202.",
+   "explanation": "Crea el pedido en PENDING y escribe order.created en la tabla outbox en la MISMA transacción. Luego escucha stock.reserved/rejected y payment.completed/failed para confirmar o cancelar.",
+   "drilldowns": [
+    {
+     "href": "saga-compra.html",
+     "label": "Saga de compra"
+    },
+    {
+     "href": "estados-pedido.html",
+     "label": "Estados del pedido"
+    }
+   ]
+  },
+  {
+   "id": "inventory",
+   "type": "backend",
+   "label": "inventory-service :8084",
+   "sublabel": "stock y reservas",
+   "explanation": "Reserva todo el pedido o nada (SELECT ... FOR UPDATE ordenado por SKU). Si el pago falla, libera la reserva: es la compensación de la saga.",
+   "href": "saga-compra.html"
+  },
+  {
+   "id": "payment",
+   "type": "backend",
+   "label": "payment-service :8085",
+   "sublabel": "pasarela simulada",
+   "explanation": "Escucha stock.reserved y cobra. Rechaza montos mayores a 5000 y un 20% al azar, para que puedas ver la compensación. payments.order_id es UNIQUE: imposible cobrar dos veces.",
+   "href": "saga-compra.html"
+  },
+  {
+   "id": "notification",
+   "type": "backend",
+   "label": "notification-service :8086",
+   "sublabel": "correos de pedidos",
+   "explanation": "Escucha order.confirmed y order.cancelled y envía el correo. order-service no sabe que este servicio existe: así desacoplan los eventos."
+  },
+  {
+   "id": "kafka",
+   "type": "messagebus",
+   "label": "Kafka",
+   "sublabel": "7 tópicos + DLT, 3 particiones",
+   "detail": "order.created, stock.reserved, stock.rejected, payment.completed, payment.failed, order.confirmed, order.cancelled. Key = orderId.",
+   "explanation": "Log de eventos persistente. Cada servicio es un consumer group: todos los grupos reciben todos los mensajes del tópico. Los mensajes que fallan 3 veces van a <tópico>.DLT.",
+   "href": "saga-compra.html"
+  },
+  {
+   "id": "redis",
+   "type": "database",
+   "icon": "cache",
+   "label": "Redis",
+   "sublabel": "caché catálogo + contadores rate limit"
+  },
+  {
+   "id": "authdb",
+   "type": "database",
+   "label": "auth_db",
+   "sublabel": "users, refresh_tokens, tokens, 2FA",
+   "explanation": "Nada en claro: contraseñas en BCrypt, tokens en SHA-256 y secretos TOTP cifrados con AES-256-GCM.",
+   "href": "datos-auth.html"
+  },
+  {
+   "id": "catalogdb",
+   "type": "database",
+   "label": "catalog_db",
+   "sublabel": "products"
+  },
+  {
+   "id": "orderdb",
+   "type": "database",
+   "label": "order_db",
+   "sublabel": "orders, order_items, outbox"
+  },
+  {
+   "id": "inventorydb",
+   "type": "database",
+   "label": "inventory_db",
+   "sublabel": "stock_items, reservations, outbox"
+  },
+  {
+   "id": "paymentdb",
+   "type": "database",
+   "label": "payment_db",
+   "sublabel": "payments, outbox"
+  },
+  {
+   "id": "notificationdb",
+   "type": "database",
+   "label": "notification_db",
+   "sublabel": "notifications"
+  },
+  {
+   "id": "mailpit",
+   "type": "external",
+   "icon": "mail",
+   "label": "Mailpit (SMTP)",
+   "sublabel": "bandeja falsa :8025"
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "security-group",
+   "label": "Red interna de Docker (no expuesta)",
+   "wraps": [
+    "auth",
+    "catalog",
+    "order",
+    "inventory",
+    "payment",
+    "notification",
+    "kafka",
+    "redis",
+    "authdb",
+    "catalogdb",
+    "orderdb",
+    "inventorydb",
+    "paymentdb",
+    "notificationdb"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "c-gw",
+   "from": "client",
+   "to": "gateway",
+   "label": "HTTP + Bearer JWT",
+   "variant": "emphasis"
+  },
+  {
+   "id": "gw-auth",
+   "from": "gateway",
+   "to": "auth",
+   "label": "/api/auth/** + JWKS",
+   "variant": "security",
+   "detail": "Enruta login/registro/refresh y descarga UNA vez la llave pública de /.well-known/jwks.json para validar firmas."
+  },
+  {
+   "id": "gw-order",
+   "from": "gateway",
+   "to": "order",
+   "label": "/api/orders/**",
+   "variant": "emphasis"
+  },
+  {
+   "id": "gw-catalog",
+   "from": "gateway",
+   "to": "catalog",
+   "label": "/api/products/**"
+  },
+  {
+   "id": "gw-redis",
+   "from": "gateway",
+   "to": "redis",
+   "label": "fichas por IP"
+  },
+  {
+   "id": "order-catalog",
+   "from": "order",
+   "to": "catalog",
+   "label": "HTTP: precios (2 s, circuit breaker)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "auth-db",
+   "from": "auth",
+   "to": "authdb",
+   "label": "BCrypt + tokens hasheados"
+  },
+  {
+   "id": "auth-mail",
+   "from": "auth",
+   "to": "mailpit",
+   "label": "enlaces y códigos"
+  },
+  {
+   "id": "catalog-db",
+   "from": "catalog",
+   "to": "catalogdb",
+   "label": "SQL"
+  },
+  {
+   "id": "catalog-redis",
+   "from": "catalog",
+   "to": "redis",
+   "label": "@Cacheable"
+  },
+  {
+   "id": "order-db",
+   "from": "order",
+   "to": "orderdb",
+   "label": "pedido + outbox (1 TX)",
+   "variant": "emphasis"
+  },
+  {
+   "id": "order-kafka",
+   "from": "order",
+   "to": "kafka",
+   "label": "order.created / confirmed",
+   "variant": "dashed"
+  },
+  {
+   "id": "kafka-inv",
+   "from": "kafka",
+   "to": "inventory",
+   "label": "order.created, payment.*",
+   "variant": "dashed"
+  },
+  {
+   "id": "inv-db",
+   "from": "inventory",
+   "to": "inventorydb",
+   "label": "FOR UPDATE + outbox"
+  },
+  {
+   "id": "kafka-pay",
+   "from": "kafka",
+   "to": "payment",
+   "label": "stock.reserved",
+   "variant": "dashed"
+  },
+  {
+   "id": "pay-db",
+   "from": "payment",
+   "to": "paymentdb",
+   "label": "pago + outbox"
+  },
+  {
+   "id": "kafka-not",
+   "from": "kafka",
+   "to": "notification",
+   "label": "order.confirmed/cancelled",
+   "variant": "dashed"
+  },
+  {
+   "id": "not-db",
+   "from": "notification",
+   "to": "notificationdb",
+   "label": "historial"
+  },
+  {
+   "id": "not-mail",
+   "from": "notification",
+   "to": "mailpit",
+   "label": "correo al cliente"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "violet",
+   "title": "Rutas del gateway",
+   "items": [
+    "Dibujadas: /api/auth/**, /api/orders/** y /api/products/**.",
+    "También enruta /api/inventory/**, /api/payments/** y /api/notifications/** (omitidas para que se lea mejor).",
+    "Cada servicio vuelve a validar el JWT aunque el gateway ya lo hizo."
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Síncrono vs asíncrono",
+   "items": [
+    "Líneas sólidas: HTTP, quien llama espera la respuesta.",
+    "Líneas punteadas: eventos en Kafka; quien publica no espera.",
+    "Solo order-service llama a otro servicio por HTTP (catálogo)."
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Una base por servicio",
+   "items": [
+    "Ningún servicio lee la base de otro: se piden datos o se avisan con eventos.",
+    "Un solo PostgreSQL con 6 bases y 6 usuarios distintos."
+   ]
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+**/target
+.git
+.idea
+.vscode
+.claude
+docs
+http
+postman
+**/.keys
+.env

@@ -1,0 +1,276 @@
+{
+ "schema_version": 1,
+ "diagram_type": "sequence",
+ "meta": {
+  "title": "Login con 2FA y uso del JWT",
+  "locale": "es",
+  "output": "docs/diagramas/login-2fa.html",
+  "quality_profile": "showcase",
+  "parentHref": "arquitectura.html"
+ },
+ "participants": [
+  {
+   "id": "user",
+   "type": "frontend",
+   "label": "Cliente",
+   "sublabel": "usuaria Ana"
+  },
+  {
+   "id": "app",
+   "type": "external",
+   "label": "App autenticadora",
+   "sublabel": "celular de Ana"
+  },
+  {
+   "id": "gw",
+   "type": "security",
+   "label": "api-gateway",
+   "sublabel": "rate limit + JWT"
+  },
+  {
+   "id": "auth",
+   "type": "security",
+   "label": "auth-service",
+   "sublabel": "AuthService / MfaService",
+   "explanation": "Autentica contra SU base de datos (auth_db). No hay proveedor externo. Firma los JWT con su llave privada RSA.",
+   "href": "datos-auth.html"
+  },
+  {
+   "id": "db",
+   "type": "database",
+   "label": "auth_db",
+   "sublabel": "users, retos, sesiones"
+  },
+  {
+   "id": "order",
+   "type": "backend",
+   "label": "order-service",
+   "sublabel": "resource server"
+  }
+ ],
+ "segments": [
+  {
+   "from": 160,
+   "to": 430,
+   "label": "1 · Contraseña"
+  },
+  {
+   "from": 440,
+   "to": 700,
+   "label": "2 · Segundo factor (TOTP)"
+  },
+  {
+   "from": 710,
+   "to": 945,
+   "label": "3 · Usar el access token"
+  }
+ ],
+ "messages": [
+  {
+   "id": "l1",
+   "from": "user",
+   "to": "gw",
+   "y": 180,
+   "label": "POST /api/auth/login",
+   "variant": "emphasis",
+   "note": "rate limit por IP: 10 por minuto (Redis)"
+  },
+  {
+   "id": "l2",
+   "from": "gw",
+   "to": "auth",
+   "y": 235,
+   "label": "reenvía",
+   "variant": "default"
+  },
+  {
+   "id": "l3",
+   "from": "auth",
+   "to": "db",
+   "y": 265,
+   "label": "SELECT users WHERE email = ?",
+   "variant": "default"
+  },
+  {
+   "id": "l4",
+   "from": "db",
+   "to": "auth",
+   "y": 295,
+   "label": "fila + password_hash",
+   "variant": "return",
+   "note": "BCrypt.matches; si falla 5 veces: bloqueo"
+  },
+  {
+   "id": "l5",
+   "from": "auth",
+   "to": "db",
+   "y": 355,
+   "label": "INSERT mfa_challenges (5 min)",
+   "variant": "default"
+  },
+  {
+   "id": "l6",
+   "from": "auth",
+   "to": "gw",
+   "y": 385,
+   "label": "mfaRequired + mfaToken",
+   "variant": "return"
+  },
+  {
+   "id": "l7",
+   "from": "gw",
+   "to": "user",
+   "y": 410,
+   "label": "200 (aún sin tokens)",
+   "variant": "return"
+  },
+  {
+   "id": "l8",
+   "from": "app",
+   "to": "user",
+   "y": 460,
+   "label": "código de 6 dígitos",
+   "variant": "default",
+   "note": "HMAC-SHA1(secreto, hora/30): cambia cada 30 s"
+  },
+  {
+   "id": "l9",
+   "from": "user",
+   "to": "gw",
+   "y": 515,
+   "label": "POST /login/2fa {mfaToken, code}",
+   "variant": "emphasis"
+  },
+  {
+   "id": "l10",
+   "from": "gw",
+   "to": "auth",
+   "y": 545,
+   "label": "reenvía",
+   "variant": "default"
+  },
+  {
+   "id": "l11",
+   "from": "auth",
+   "to": "db",
+   "y": 575,
+   "label": "reto FOR UPDATE + secreto cifrado",
+   "variant": "security",
+   "note": "AES-GCM descifra; ventana ±30 s; máx. 5 intentos"
+  },
+  {
+   "id": "l12",
+   "from": "auth",
+   "to": "db",
+   "y": 630,
+   "label": "used_at, last_step, INSERT refresh",
+   "variant": "default"
+  },
+  {
+   "id": "l13",
+   "from": "auth",
+   "to": "gw",
+   "y": 660,
+   "label": "JWT RS256 + refresh token",
+   "variant": "return"
+  },
+  {
+   "id": "l14",
+   "from": "gw",
+   "to": "user",
+   "y": 685,
+   "label": "tokens · amr = [pwd, otp]",
+   "variant": "return"
+  },
+  {
+   "id": "l15",
+   "from": "user",
+   "to": "gw",
+   "y": 730,
+   "label": "GET /api/orders + Bearer JWT",
+   "variant": "emphasis"
+  },
+  {
+   "id": "l16",
+   "from": "gw",
+   "to": "auth",
+   "y": 760,
+   "label": "GET /.well-known/jwks.json",
+   "variant": "security",
+   "note": "solo la 1ra vez: la llave se cachea"
+  },
+  {
+   "id": "l17",
+   "from": "auth",
+   "to": "gw",
+   "y": 815,
+   "label": "llave pública RSA (kid)",
+   "variant": "return",
+   "note": "firma OK, exp/iss/aud OK → ROLE_CUSTOMER"
+  },
+  {
+   "id": "l18",
+   "from": "gw",
+   "to": "order",
+   "y": 870,
+   "label": "reenvía con el mismo JWT",
+   "variant": "default"
+  },
+  {
+   "id": "l19",
+   "from": "order",
+   "to": "gw",
+   "y": 900,
+   "label": "200 (revalidó el JWT)",
+   "variant": "return"
+  },
+  {
+   "id": "l20",
+   "from": "gw",
+   "to": "user",
+   "y": 928,
+   "label": "200 mis pedidos",
+   "variant": "return"
+  }
+ ],
+ "activations": [
+  {
+   "participant": "auth",
+   "from": 235,
+   "to": 385,
+   "type": "security"
+  },
+  {
+   "participant": "auth",
+   "from": 545,
+   "to": 660,
+   "type": "security"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "emerald",
+   "title": "Sin 2FA",
+   "items": [
+    "Si totp_enabled es false, /login devuelve los tokens directamente.",
+    "El JWT lleva amr = [pwd]."
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Mensajes que no revelan nada",
+   "items": [
+    "Correo inexistente y contraseña mala dan el mismo 401.",
+    "Con correo inexistente se compara contra un hash falso: mismo tiempo."
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Por qué RS256",
+   "items": [
+    "Solo auth-service puede FIRMAR (llave privada).",
+    "Los demás solo VERIFICAN con la pública: no pueden fabricar tokens."
+   ]
+  }
+ ]
+}

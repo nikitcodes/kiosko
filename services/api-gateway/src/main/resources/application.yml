@@ -1,0 +1,102 @@
+# =====================================================================================
+# CONFIGURACIÓN DEL API GATEWAY (puerto 8080: el ÚNICO que usa el cliente)
+# =====================================================================================
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Dónde descargar la llave pública para validar firmas (se cachea, no se llama en cada petición)
+          jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+          # Con jwk-set-uri presente, issuer-uri solo se usa para VALIDAR el claim "iss" (no se descarga nada).
+          issuer-uri: https://auth.kiosko.pe
+          audiences: kiosko-api
+          authorities-claim-name: roles
+          authority-prefix: "ROLE_"
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # ---------------------------------------------------------------------------------
+          # RUTAS: cada una tiene un id, un destino (uri), predicados (¿cuándo aplica?) y filtros
+          # (¿qué le hago a la petición/respuesta?). Se evalúan en orden: la primera que calza gana.
+          # ---------------------------------------------------------------------------------
+          routes:
+            # Rutas de auth "atacables" (fuerza bruta): con límite de peticiones por IP
+            - id: auth-sensitive
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/login,/api/auth/login/2fa,/api/auth/register,/api/auth/password/forgot,/api/auth/password/reset,/api/auth/verify-email/resend
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: 1
+                    redis-rate-limiter.burstCapacity: 60
+                    redis-rate-limiter.requestedTokens: 6
+                    key-resolver: "#{@clientIpKeyResolver}"   # SpEL: usa el bean con ese nombre
+
+            - id: auth
+              uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/auth/**
+
+            - id: catalog
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/products/**
+
+            - id: orders
+              uri: ${ORDER_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/orders/**
+
+            - id: inventory
+              uri: ${INVENTORY_SERVICE_URL:http://localhost:8084}
+              predicates:
+                - Path=/api/inventory/**
+
+            - id: payments
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+              predicates:
+                - Path=/api/payments/**
+
+            - id: notifications
+              uri: ${NOTIFICATION_SERVICE_URL:http://localhost:8086}
+              predicates:
+                - Path=/api/notifications/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false

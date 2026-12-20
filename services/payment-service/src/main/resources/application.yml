@@ -1,0 +1,66 @@
+# CONFIGURACIÓN DE payment-service
+server:
+  port: 8085
+
+spring:
+  application:
+    name: payment-service
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${PAYMENT_DB_URL:jdbc:postgresql://localhost:5432/payment_db}
+    username: ${PAYMENT_DB_USER:payment_user}
+    password: ${PAYMENT_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all                       # el broker confirma cuando el mensaje está guardado de forma segura
+    consumer:
+      group-id: payment-service         # nombre del grupo de consumidores de este servicio
+      auto-offset-reset: earliest     # si el grupo es nuevo, leer desde el principio del tópico
+    listener:
+      observation-enabled: true       # trazas: el traceId viaja dentro de los mensajes
+    template:
+      observation-enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+          issuer-uri: https://auth.kiosko.pe
+          audiences: kiosko-api
+          authorities-claim-name: roles
+          authority-prefix: "ROLE_"
+
+kiosko:
+  payment:
+    # Probabilidad de que el pago falle al azar (0.0 = nunca, 1.0 = siempre). Pon 0 para probar el camino feliz.
+    failure-rate: ${PAYMENT_FAILURE_RATE:0.2}
+    # Montos mayores a este límite se rechazan siempre ("límite de la tarjeta").
+    max-amount: 5000.00
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false

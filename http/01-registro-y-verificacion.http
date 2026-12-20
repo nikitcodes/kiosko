@@ -1,0 +1,50 @@
+### =====================================================================================
+### 01 · REGISTRO Y VERIFICACIÓN DE CORREO
+### Ejecuta las peticiones EN ORDEN con el botón ▶ (entorno "local", arriba a la derecha).
+### Las líneas "> {% ... %}" son scripts que guardan datos de la respuesta en variables globales.
+### =====================================================================================
+
+### 1. Registrarse → 202 (la respuesta es la misma aunque el correo ya exista: anti-enumeración)
+POST {{gateway}}/api/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Ana Quispe"
+}
+
+### 2. Buscar en Mailpit el último correo enviado a {{email}}
+GET {{mailpit}}/api/v1/search?query=to:{{email}}&limit=1
+
+> {%
+    client.global.set("mailId", response.body.messages[0].ID);
+    client.log("Asunto: " + response.body.messages[0].Subject);
+%}
+
+### 3. Leer el correo y extraer el token del enlace ?token=...
+GET {{mailpit}}/api/v1/message/{{mailId}}
+
+> {%
+    const match = response.body.Text.match(/token=([A-Za-z0-9_-]+)/);
+    client.global.set("verifyToken", match[1]);
+    client.log("Token de verificación: " + match[1]);
+%}
+
+### 4. Verificar el correo (es lo que haría el usuario al hacer clic en el enlace)
+GET {{gateway}}/api/auth/verify-email?token={{verifyToken}}
+
+### 5. Usar el MISMO enlace otra vez → 401 (los tokens son de un solo uso)
+GET {{gateway}}/api/auth/verify-email?token={{verifyToken}}
+
+### 6. Pedir que se reenvíe el enlace → 202 siempre (no revela si la cuenta existe)
+POST {{gateway}}/api/auth/verify-email/resend
+Content-Type: application/json
+
+{ "email": "{{email}}" }
+
+### 7. Contraseña débil → 400 WEAK_PASSWORD
+POST {{gateway}}/api/auth/register
+Content-Type: application/json
+
+{ "email": "{{otherEmail}}", "password": "password123", "fullName": "Beto" }

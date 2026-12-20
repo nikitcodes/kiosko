@@ -1,0 +1,25 @@
+# Compilación
+target/
+*.class
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# SECRETOS: nunca a Git
+.env
+.keys/
+**/.keys/
+
+# Skills de Claude (se instalan localmente, son pesadas)
+.claude/skills/
+
+# Varios
+*.log
+.DS_Store
+.archify/
+http/http-client.private.env.json
+
+# Paquete de sincronización usado al copiar el proyecto (se puede borrar)
+.transfer/

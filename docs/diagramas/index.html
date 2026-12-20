@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiosko · diagramas interactivos</title>
+<style>
+  :root { --ink:#16181d; --muted:#5c6370; --line:#e3e1dc; --paper:#f7f6f2; --card:#ffffff; --accent:#0f7a5c; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#ecebe6; --muted:#a3a7ae; --line:#2e3138; --paper:#121418; --card:#1a1d22; --accent:#4fd1a5; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 56px 24px 72px; }
+  .kicker { font: 12px/1 ui-monospace, "Cascadia Code", Consolas, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+  h1 { font-size: 34px; line-height:1.15; margin: 10px 0 8px; letter-spacing:-.01em; }
+  p.lead { color:var(--muted); max-width: 62ch; margin:0 0 36px; }
+  ol { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+  li { border-bottom:1px solid var(--line); }
+  a.row { display:grid; grid-template-columns: 56px 1fr auto; gap: 18px; align-items:baseline; padding: 22px 4px; color:inherit; text-decoration:none; }
+  a.row:hover .title, a.row:focus-visible .title { color: var(--accent); }
+  a.row:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+  .num { font: 13px ui-monospace, Consolas, monospace; color:var(--muted); }
+  .title { font-size: 20px; font-weight: 600; transition: color .15s; }
+  .desc { color: var(--muted); margin-top: 4px; font-size: 15px; }
+  .type { font: 12px ui-monospace, Consolas, monospace; color: var(--muted); border:1px solid var(--line); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 14px; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: .92em; }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">kiosko / docs / diagramas</div>
+  <h1>Cómo se mueven los datos</h1>
+  <p class="lead">Seis vistas del mismo sistema. Empieza por la arquitectura: haz clic en un nodo para leer su explicación
+  y sigue sus enlaces a las vistas de detalle. Arriba a la derecha de cada diagrama puedes cambiar a modo oscuro o exportarlo como imagen.</p>
+  <ol>
+    <li><a class="row" href="arquitectura.html"><span class="num">01</span>
+      <span><span class="title">Arquitectura</span><div class="desc">Los 7 servicios, sus bases, Kafka, Redis y quién habla con quién (HTTP sólido, eventos punteados).</div></span>
+      <span class="type">architecture</span></a></li>
+    <li><a class="row" href="saga-compra.html"><span class="num">02</span>
+      <span><span class="title">Saga de compra</span><div class="desc">Un pedido desde el POST hasta el correo: outbox, reserva, cobro y confirmación, con los caminos de fallo.</div></span>
+      <span class="type">sequence</span></a></li>
+    <li><a class="row" href="login-2fa.html"><span class="num">03</span>
+      <span><span class="title">Login con 2FA y uso del JWT</span><div class="desc">Contraseña contra auth_db, reto TOTP, emisión de tokens y validación con la llave pública (JWKS).</div></span>
+      <span class="type">sequence</span></a></li>
+    <li><a class="row" href="refresh-rotacion.html"><span class="num">04</span>
+      <span><span class="title">Refresh: rotación y reuso</span><div class="desc">Qué pasa cuando alguien reusa un refresh token robado y por qué se cierra toda la familia de sesiones.</div></span>
+      <span class="type">sequence</span></a></li>
+    <li><a class="row" href="estados-pedido.html"><span class="num">05</span>
+      <span><span class="title">Estados del pedido</span><div class="desc">PENDING → STOCK_RESERVED → CONFIRMED, las dos formas de terminar CANCELLED y el evento que llega fuera de orden.</div></span>
+      <span class="type">lifecycle</span></a></li>
+    <li><a class="row" href="datos-auth.html"><span class="num">06</span>
+      <span><span class="title">Tablas de auth_db</span><div class="desc">Cada columna del login y cómo se guarda cada secreto (BCrypt, SHA-256, AES-GCM).</div></span>
+      <span class="type">erd</span></a></li>
+  </ol>
+  <footer>Generados con Archify a partir de los JSON de <code>docs/diagramas/fuentes/</code> (edítalos y vuelve a ejecutar <code>archify finalize</code>). Los mismos flujos están explicados paso a paso en <code>docs/*.md</code>.</footer>
+</main>
+</body>
+</html>

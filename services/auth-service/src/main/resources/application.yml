@@ -1,0 +1,88 @@
+# =====================================================================================
+# CONFIGURACIÓN DE auth-service
+# =====================================================================================
+# Sintaxis ${VARIABLE:valorPorDefecto}: Spring busca VARIABLE en las variables de entorno
+# (o en el archivo .env importado abajo). Si no existe, usa lo que va después de ":".
+# Si NO hay valor por defecto (ej. ${AUTH_DB_PASSWORD}) y la variable falta, el servicio
+# NO arranca: es intencional para que ningún secreto quede escrito en el código.
+# =====================================================================================
+server:
+  port: 8081
+
+spring:
+  application:
+    name: auth-service
+  config:
+    # Permite correr el servicio desde IntelliJ leyendo el .env de la raíz del repo.
+    # [.properties] le dice a Spring que trate el .env como un archivo de propiedades.
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${AUTH_DB_USER:auth_user}
+    password: ${AUTH_DB_PASSWORD}
+
+  jpa:
+    open-in-view: false          # no mantener la conexión a BD abierta durante toda la petición HTTP
+    hibernate:
+      ddl-auto: validate         # Hibernate NO crea tablas; solo verifica que coincidan con Flyway
+
+  mail:
+    host: ${MAIL_HOST:localhost} # Mailpit en local (bandeja falsa: http://localhost:8025)
+    port: ${MAIL_PORT:1025}
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Cómo convertir el JWT en permisos de Spring Security:
+          # el claim "roles": ["ADMIN"] se convierte en la autoridad "ROLE_ADMIN",
+          # que es lo que revisa hasRole("ADMIN").
+          authorities-claim-name: roles
+          authority-prefix: "ROLE_"
+
+kiosko:
+  auth:
+    issuer: https://auth.kiosko.pe            # claim "iss": quién emitió el token
+    audience: kiosko-api                      # claim "aud": para quién es el token
+    access-token-ttl: 15m                     # vida corta: si lo roban, sirve poco tiempo
+    refresh-token-ttl: 7d
+    mfa-challenge-ttl: 5m
+    email-verification-ttl: 24h
+    password-reset-ttl: 30m
+    max-failed-logins: 5                      # intentos antes de bloquear
+    lockout-duration: 15m
+    max-mfa-attempts: 5
+    keys-directory: ${AUTH_KEYS_DIR:./.keys}  # dónde se guardan las llaves RSA
+    totp-encryption-key: ${TOTP_ENCRYPTION_KEY}   # 32 bytes en Base64 (AES-256)
+    public-base-url: ${PUBLIC_BASE_URL:http://localhost:8080}
+    mail-from: "Kiosko <no-reply@kiosko.pe>"
+    admin:
+      email: ${ADMIN_EMAIL:}
+      password: ${ADMIN_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0                         # en local trazamos el 100% de las peticiones
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false                         # Jaeger solo recibe trazas, no métricas
+
+logging:
+  level:
+    pe.kiosko: INFO

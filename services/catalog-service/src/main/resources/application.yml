@@ -1,0 +1,57 @@
+# CONFIGURACIÓN DE catalog-service (ver comentarios detallados en auth-service/application.yml)
+server:
+  port: 8082
+
+spring:
+  application:
+    name: catalog-service
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog_db}
+    username: ${CATALOG_DB_USER:catalog_user}
+    password: ${CATALOG_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  cache:
+    type: redis
+    redis:
+      time-to-live: 10m          # cada producto cacheado vence a los 10 minutos
+      key-prefix: "catalog::"
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+          issuer-uri: https://auth.kiosko.pe
+          audiences: kiosko-api
+          authorities-claim-name: roles
+          authority-prefix: "ROLE_"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false

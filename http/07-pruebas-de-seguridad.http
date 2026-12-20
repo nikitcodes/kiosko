@@ -1,0 +1,59 @@
+### =====================================================================================
+### 07 · PRUEBAS DE SEGURIDAD: comprueba tú mismo que las defensas funcionan
+### =====================================================================================
+
+### 1. JWT alterado: cambiamos un carácter de la FIRMA → 401 (la firma ya no coincide)
+GET {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}x
+
+### 2. JWT inventado (firmado con otra llave / "alg":"none") → 401
+GET {{gateway}}/api/orders
+Authorization: Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjMiLCJyb2xlcyI6WyJBRE1JTiJdfQ.
+
+### 3. Cliente entrando a un endpoint de ADMIN → 403
+GET {{gateway}}/api/orders/admin/all
+Authorization: Bearer {{accessToken}}
+
+### 4. Ver el pedido de OTRO usuario → 404 (ni siquiera confirmamos que existe)
+GET {{gateway}}/api/orders/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{accessToken}}
+
+### 5. BLOQUEO DE CUENTA: ejecuta esta petición 5 veces → la 6ta (paso 6) devuelve 423 Locked
+###    (y llega un correo de aviso a Mailpit). El desbloqueo es automático a los 15 minutos,
+###    por "recuperar contraseña" o por un ADMIN (paso 7).
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "contraseña-equivocada" }
+
+### 6. Aun con la contraseña CORRECTA → 423 mientras dure el bloqueo
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 7. ADMIN: buscar el id de Ana en el listado y desbloquearla
+GET {{gateway}}/api/auth/admin/users
+Authorization: Bearer {{adminToken}}
+
+> {%
+    const ana = response.body.content.find(u => u.email === request.environment.get("email"));
+    client.global.set("anaId", ana.id);
+%}
+
+###
+POST {{gateway}}/api/auth/admin/users/{{anaId}}/unlock
+Authorization: Bearer {{adminToken}}
+
+### 8. RATE LIMIT: ejecuta esta petición 11+ veces muy rápido → 429 Too Many Requests.
+###    (10 de ráfaga por IP; luego 1 cada 6 segundos. Mira los headers X-RateLimit-*)
+POST {{gateway}}/api/auth/password/forgot
+Content-Type: application/json
+
+{ "email": "nadie@kiosko.test" }
+
+### 9. Correo inexistente vs contraseña mala: MISMO mensaje y mismo código (401)
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "no-existe@kiosko.test", "password": "lo-que-sea-123" }

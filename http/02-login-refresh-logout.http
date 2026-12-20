@@ -1,0 +1,77 @@
+### =====================================================================================
+### 02 · LOGIN, TOKENS, REFRESH Y LOGOUT   (requiere haber hecho 01)
+### =====================================================================================
+
+### 1. Login → accessToken (JWT, 15 min) + refreshToken (opaco, 7 días)
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+> {%
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+    // Copia el accessToken del log y pégalo en https://jwt.io para VER sus claims (el payload no está cifrado).
+    client.log("accessToken: " + response.body.accessToken);
+%}
+
+### 2. ¿Quién soy? (requiere el JWT en el header Authorization)
+GET {{gateway}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+
+### 3. Sin token → 401
+GET {{gateway}}/api/auth/me
+
+### 4. Llave pública con la que todos validan el JWT (directo a auth-service, no pasa por el gateway)
+#     Si corres todo en Docker, auth-service no publica su puerto: usa el paso 2 como prueba.
+GET http://localhost:8081/.well-known/jwks.json
+
+### 5. Refresh: canjear el refresh token por un par nuevo (ROTACIÓN)
+POST {{gateway}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+> {%
+    client.global.set("oldRefreshToken", client.global.get("refreshToken"));
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 6. ATAQUE SIMULADO: reusar el refresh token VIEJO → 401 y se revoca TODA la sesión
+POST {{gateway}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{oldRefreshToken}}" }
+
+### 7. ...por eso ahora incluso el refresh token NUEVO quedó revocado → 401
+POST {{gateway}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### 8. Volver a iniciar sesión
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+> {%
+    client.global.set("accessToken", response.body.accessToken);
+    client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 9. Logout de ESTA sesión → 204
+POST {{gateway}}/api/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### 10. El access token sigue sirviendo hasta que venza (15 min): los JWT no se pueden "des-firmar".
+###     Por eso duran poco. Ver docs/04-seguridad-y-login.md → "¿Y si quiero invalidar un JWT ya?"
+GET {{gateway}}/api/auth/me
+Authorization: Bearer {{accessToken}}
+
+### 11. Cerrar sesión en TODOS los dispositivos (requiere JWT)
+POST {{gateway}}/api/auth/logout-all
+Authorization: Bearer {{accessToken}}

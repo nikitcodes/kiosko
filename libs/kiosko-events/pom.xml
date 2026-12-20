@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  LIBRERÍA kiosko-events
+  ======================
+  Contiene SOLO los "contratos" de los eventos que viajan por Kafka (records de Java) y los nombres
+  de los tópicos. No tiene lógica ni entidades ni dependencias de Spring.
+
+  ¿Por qué compartirla? Para que el productor (quien publica) y el consumidor (quien escucha)
+  usen exactamente la misma forma de datos. Regla: aquí NUNCA van entidades JPA ni servicios;
+  compartir lógica entre microservicios crea acoplamiento (si cambias algo, rompes a todos).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>pe.kiosko</groupId>
+        <artifactId>kiosko-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+    <artifactId>kiosko-events</artifactId>
+    <name>kiosko-events</name>
+    <!-- packaging por defecto = jar (una librería normal, NO ejecutable) -->
+</project>

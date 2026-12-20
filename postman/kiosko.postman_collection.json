@@ -1,0 +1,1627 @@
+{
+  "info": {
+    "_postman_id": "721a99e8-836f-4bad-97eb-73404183c513",
+    "name": "Kiosko - Microservicios",
+    "description": "Mismas peticiones que la carpeta http/ (IntelliJ). Ejecuta las carpetas en orden. En la pestaña Variables de la colección pon adminPassword (sale de tu .env).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 registro y verificacion",
+      "item": [
+        {
+          "name": "1. Registrarse → 202 (la respuesta es la misma aunque el correo ya exista: anti-enumeración)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/register"
+            },
+            "description": "Ejecuta las peticiones EN ORDEN con el botón ▶ (entorno \"local\", arriba a la derecha).\nLas líneas \"> {% ... %}\" son scripts que guardan datos de la respuesta en variables globales.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"fullName\": \"Ana Quispe\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2. Buscar en Mailpit el último correo enviado a {{email}}",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpit}}/api/v1/search?query=to:{{email}}&limit=1"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"mailId\", body.messages[0].ID);",
+                  "console.log(\"Asunto: \" + body.messages[0].Subject);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Leer el correo y extraer el token del enlace ?token=...",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpit}}/api/v1/message/{{mailId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const match = body.Text.match(/token=([A-Za-z0-9_-]+)/);",
+                  "pm.collectionVariables.set(\"verifyToken\", match[1]);",
+                  "console.log(\"Token de verificación: \" + match[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Verificar el correo (es lo que haría el usuario al hacer clic en el enlace)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/auth/verify-email?token={{verifyToken}}"
+            }
+          }
+        },
+        {
+          "name": "5. Usar el MISMO enlace otra vez → 401 (los tokens son de un solo uso)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/auth/verify-email?token={{verifyToken}}"
+            }
+          }
+        },
+        {
+          "name": "6. Pedir que se reenvíe el enlace → 202 siempre (no revela si la cuenta existe)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/verify-email/resend"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7. Contraseña débil → 400 WEAK_PASSWORD",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/register"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{otherEmail}}\", \"password\": \"password123\", \"fullName\": \"Beto\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 login refresh logout",
+      "item": [
+        {
+          "name": "1. Login → accessToken (JWT, 15 min) + refreshToken (opaco, 7 días)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);",
+                  "pm.collectionVariables.set(\"refreshToken\", body.refreshToken);",
+                  "// Copia el accessToken del log y pégalo en https://jwt.io para VER sus claims (el payload no está cifrado).",
+                  "console.log(\"accessToken: \" + body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. ¿Quién soy? (requiere el JWT en el header Authorization)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/me"
+            }
+          }
+        },
+        {
+          "name": "3. Sin token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/auth/me"
+            }
+          }
+        },
+        {
+          "name": "4. Llave pública con la que todos validan el JWT (directo a auth-service, no pasa por el gateway)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8081/.well-known/jwks.json"
+            },
+            "description": "Si corres todo en Docker, auth-service no publica su puerto: usa el paso 2 como prueba."
+          }
+        },
+        {
+          "name": "5. Refresh: canjear el refresh token por un par nuevo (ROTACIÓN)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/refresh"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"refreshToken\": \"{{refreshToken}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"oldRefreshToken\", pm.collectionVariables.get(\"refreshToken\"));",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);",
+                  "pm.collectionVariables.set(\"refreshToken\", body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. ATAQUE SIMULADO: reusar el refresh token VIEJO → 401 y se revoca TODA la sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/refresh"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"refreshToken\": \"{{oldRefreshToken}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7. ...por eso ahora incluso el refresh token NUEVO quedó revocado → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/refresh"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"refreshToken\": \"{{refreshToken}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "8. Volver a iniciar sesión",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);",
+                  "pm.collectionVariables.set(\"refreshToken\", body.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Logout de ESTA sesión → 204",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/logout"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"refreshToken\": \"{{refreshToken}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10. El access token sigue sirviendo hasta que venza (15 min): los JWT no se pueden \"des-firmar\".",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/me"
+            },
+            "description": "Por eso duran poco. Ver docs/04-seguridad-y-login.md → \"¿Y si quiero invalidar un JWT ya?\""
+          }
+        },
+        {
+          "name": "11. Cerrar sesión en TODOS los dispositivos (requiere JWT)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/logout-all"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 verificacion en dos pasos",
+      "item": [
+        {
+          "name": "0. Login (por si el token venció)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "description": "Necesitas Google Authenticator, Microsoft Authenticator o Authy en tu celular.",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1. Iniciar la configuración → devuelve \"secret\" y \"otpauthUri\"",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/2fa/setup"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"totpSecret\", body.secret);",
+                  "console.log(\"En tu app: '+' → 'Ingresar clave de configuración' → pega este secreto: \" + body.secret);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Activar: REEMPLAZA 000000 por el código de 6 dígitos que muestra tu app.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/2fa/enable"
+            },
+            "description": "Pide también tu contraseña (step-up): un token robado no basta para activar el 2FA.\nRespuesta: 8 códigos de recuperación (guárdalos: solo se muestran ahora).",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"password\": \"{{password}}\", \"code\": \"000000\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"recoveryCode\", body.recoveryCodes[0]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Login ahora devuelve mfaRequired=true y un mfaToken (aún SIN tokens de acceso)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"mfaToken\", body.mfaToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Segundo paso: REEMPLAZA 000000 por el código actual de la app → tokens con amr=[\"pwd\",\"otp\"]",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login/2fa"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"mfaToken\": \"{{mfaToken}}\", \"code\": \"000000\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Alternativa: completar el login con un CÓDIGO DE RECUPERACIÓN (sirve una sola vez)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login/2fa"
+            },
+            "description": "(repite el paso 3 antes, para tener un mfaToken nuevo)",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"mfaToken\": \"{{mfaToken}}\", \"code\": \"{{recoveryCode}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6. Desactivar el 2FA: exige contraseña Y un código válido (REEMPLAZA 000000)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/2fa/disable"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"password\": \"{{password}}\", \"code\": \"000000\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 recuperar y cambiar contrasena",
+      "item": [
+        {
+          "name": "1. \"Olvidé mi contraseña\" → 202 siempre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/password/forgot"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "2. Buscar el correo de recuperación en Mailpit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpit}}/api/v1/search?query=to:{{email}}%20subject:Recupera&limit=1"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"mailId\", body.messages[0].ID);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Extraer el código del correo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpit}}/api/v1/message/{{mailId}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const match = body.Text.match(/es:\\s+([A-Za-z0-9_-]{43})/);",
+                  "pm.collectionVariables.set(\"resetToken\", match[1]);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Elegir contraseña nueva → 204 (y se cierran TODAS las sesiones abiertas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/password/reset"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"token\": \"{{resetToken}}\", \"newPassword\": \"{{newPassword}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "5. La contraseña vieja ya no sirve → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6. La nueva sí",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{newPassword}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Cambiar la contraseña estando logueado (vuelve a la original) → 204",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/password/change"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"currentPassword\": \"{{newPassword}}\", \"newPassword\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 catalogo e inventario",
+      "item": [
+        {
+          "name": "1. Listar productos (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/products?page=0&size=10"
+            }
+          }
+        },
+        {
+          "name": "2. Un producto (la 1ra vez va a PostgreSQL; las siguientes salen de Redis)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/products/KIO-CAFE-001"
+            }
+          }
+        },
+        {
+          "name": "3. Varios a la vez (lo que usa order-service internamente)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/products/lookup?skus=KIO-CAFE-001&skus=KIO-CHOC-002"
+            }
+          }
+        },
+        {
+          "name": "4. Stock de un producto (público)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/inventory/KIO-CAFE-001"
+            }
+          }
+        },
+        {
+          "name": "5. Login como ADMIN (la contraseña está en http-client.private.env.json, copiada de tu .env)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"adminToken\", body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Crear producto (ADMIN) → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/products"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sku\": \"KIO-MACA-009\",\n  \"name\": \"Maca en polvo 250 g\",\n  \"description\": \"Maca negra de Junín.\",\n  \"price\": 24.90\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7. Actualizar precio (ADMIN) → borra la entrada de la caché (@CacheEvict)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/products/KIO-CAFE-001"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Café de Chanchamayo 500 g\",\n  \"description\": \"Café tostado en grano, altura 1600 m.\",\n  \"price\": 34.90,\n  \"active\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "8. Reponer stock (ADMIN)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/inventory/KIO-ALPA-005"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"available\": 5 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "9. Un CLIENTE intentando crear un producto → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/products"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"sku\": \"KIO-HACK-666\", \"name\": \"x\", \"description\": \"x\", \"price\": 1 }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "10. Listar usuarios (ADMIN, auth-service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/admin/users?page=0&size=20"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 compras saga",
+      "item": [
+        {
+          "name": "0. Login como cliente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "description": "Después de crear cada pedido, espera 1-2 segundos y consulta su estado.\nMira en paralelo: Kafka UI (http://localhost:8090) y Jaeger (http://localhost:16686).",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"accessToken\", body.accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A1. CAMINO FELIZ: crear pedido → 202 Accepted, status PENDING",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"sku\": \"KIO-CAFE-001\", \"quantity\": 2 },\n    { \"sku\": \"KIO-CHOC-002\", \"quantity\": 3 }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"orderId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "A2. Consultar estado → CONFIRMED (o CANCELLED si cayó en el 20% de fallo aleatorio del pago)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders/{{orderId}}"
+            }
+          }
+        },
+        {
+          "name": "B1. SIN STOCK: la chompa de alpaca tiene 0 unidades",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"items\": [ { \"sku\": \"KIO-ALPA-005\", \"quantity\": 1 } ] }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"orderId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "B2. → CANCELLED, failureReason \"Stock insuficiente para KIO-ALPA-005\"",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders/{{orderId}}"
+            }
+          }
+        },
+        {
+          "name": "C0. Stock de laptops ANTES (anota \"available\")",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/inventory/KIO-LAPT-007"
+            }
+          }
+        },
+        {
+          "name": "C1. PAGO RECHAZADO + COMPENSACIÓN: 2 laptops = 7198 PEN > límite 5000",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"items\": [ { \"sku\": \"KIO-LAPT-007\", \"quantity\": 2 } ] }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"orderId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "C2. → CANCELLED, \"Pago rechazado: Monto supera el límite...\"",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders/{{orderId}}"
+            }
+          }
+        },
+        {
+          "name": "C3. Stock DESPUÉS: igual que en C0 (inventario reservó 2 y luego los LIBERÓ = compensación)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/api/inventory/KIO-LAPT-007"
+            }
+          }
+        },
+        {
+          "name": "D. Producto inexistente → 400 UNKNOWN_PRODUCT (falla antes de crear nada)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"items\": [ { \"sku\": \"KIO-NOEXISTE-1\", \"quantity\": 1 } ] }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "E. Mis pedidos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            }
+          }
+        },
+        {
+          "name": "F. Mis notificaciones (correos que mandó notification-service)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/notifications/me"
+            }
+          }
+        },
+        {
+          "name": "G. Los correos también están en Mailpit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{mailpit}}/api/v1/search?query=to:{{email}}&limit=10"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 pruebas de seguridad",
+      "item": [
+        {
+          "name": "1. JWT alterado: cambiamos un carácter de la FIRMA → 401 (la firma ya no coincide)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}x"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            }
+          }
+        },
+        {
+          "name": "2. JWT inventado (firmado con otra llave / \"alg\":\"none\") → 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer eyJhbGciOiJub25lIn0.eyJzdWIiOiIxMjMiLCJyb2xlcyI6WyJBRE1JTiJdfQ."
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders"
+            }
+          }
+        },
+        {
+          "name": "3. Cliente entrando a un endpoint de ADMIN → 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders/admin/all"
+            }
+          }
+        },
+        {
+          "name": "4. Ver el pedido de OTRO usuario → 404 (ni siquiera confirmamos que existe)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/orders/00000000-0000-0000-0000-000000000000"
+            }
+          }
+        },
+        {
+          "name": "5. BLOQUEO DE CUENTA: ejecuta esta petición 5 veces → la 6ta (paso 6) devuelve 423 Locked",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "description": "(y llega un correo de aviso a Mailpit). El desbloqueo es automático a los 15 minutos,\npor \"recuperar contraseña\" o por un ADMIN (paso 7).",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"contraseña-equivocada\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "6. Aun con la contraseña CORRECTA → 423 mientras dure el bloqueo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"{{email}}\", \"password\": \"{{password}}\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "7. ADMIN: buscar el id de Ana en el listado y desbloquearla",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/admin/users"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "const ana = body.content.find(u => u.email === pm.collectionVariables.get(\"email\"));",
+                  "pm.collectionVariables.set(\"anaId\", ana.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST {{gateway}}/api/auth/admin/users/{{anaId}}/unlock",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/admin/users/{{anaId}}/unlock"
+            }
+          }
+        },
+        {
+          "name": "8. RATE LIMIT: ejecuta esta petición 11+ veces muy rápido → 429 Too Many Requests.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/password/forgot"
+            },
+            "description": "(10 de ráfaga por IP; luego 1 cada 6 segundos. Mira los headers X-RateLimit-*)",
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"nadie@kiosko.test\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "9. Correo inexistente vs contraseña mala: MISMO mensaje y mismo código (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/api/auth/login"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"email\": \"no-existe@kiosko.test\", \"password\": \"lo-que-sea-123\" }",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "mailpit",
+      "value": "http://localhost:8025"
+    },
+    {
+      "key": "email",
+      "value": "ana@kiosko.test"
+    },
+    {
+      "key": "password",
+      "value": "mi gato come pan los domingos"
+    },
+    {
+      "key": "newPassword",
+      "value": "el perro duerme en la hamaca"
+    },
+    {
+      "key": "otherEmail",
+      "value": "beto@kiosko.test"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@kiosko.pe"
+    },
+    {
+      "key": "adminPassword",
+      "value": "",
+      "description": "Copia ADMIN_PASSWORD de tu .env (no lo subas a Git)"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
+      "key": "oldRefreshToken",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "mailId",
+      "value": ""
+    },
+    {
+      "key": "verifyToken",
+      "value": ""
+    },
+    {
+      "key": "resetToken",
+      "value": ""
+    },
+    {
+      "key": "mfaToken",
+      "value": ""
+    },
+    {
+      "key": "recoveryCode",
+      "value": ""
+    },
+    {
+      "key": "totpSecret",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    },
+    {
+      "key": "anaId",
+      "value": ""
+    }
+  ]
+}

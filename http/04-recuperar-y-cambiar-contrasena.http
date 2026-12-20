@@ -1,0 +1,49 @@
+### =====================================================================================
+### 04 · RECUPERAR Y CAMBIAR CONTRASEÑA   (si activaste 2FA en 03, desactívalo antes)
+### =====================================================================================
+
+### 1. "Olvidé mi contraseña" → 202 siempre
+POST {{gateway}}/api/auth/password/forgot
+Content-Type: application/json
+
+{ "email": "{{email}}" }
+
+### 2. Buscar el correo de recuperación en Mailpit
+GET {{mailpit}}/api/v1/search?query=to:{{email}}%20subject:Recupera&limit=1
+
+> {% client.global.set("mailId", response.body.messages[0].ID); %}
+
+### 3. Extraer el código del correo
+GET {{mailpit}}/api/v1/message/{{mailId}}
+
+> {%
+    const match = response.body.Text.match(/es:\s+([A-Za-z0-9_-]{43})/);
+    client.global.set("resetToken", match[1]);
+%}
+
+### 4. Elegir contraseña nueva → 204 (y se cierran TODAS las sesiones abiertas)
+POST {{gateway}}/api/auth/password/reset
+Content-Type: application/json
+
+{ "token": "{{resetToken}}", "newPassword": "{{newPassword}}" }
+
+### 5. La contraseña vieja ya no sirve → 401
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+### 6. La nueva sí
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{newPassword}}" }
+
+> {% client.global.set("accessToken", response.body.accessToken); %}
+
+### 7. Cambiar la contraseña estando logueado (vuelve a la original) → 204
+POST {{gateway}}/api/auth/password/change
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "currentPassword": "{{newPassword}}", "newPassword": "{{password}}" }

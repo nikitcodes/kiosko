@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  POM PADRE (raíz) DEL PROYECTO KIOSKO
+  ====================================
+  Un "POM" (Project Object Model) es el archivo que Maven lee para saber cómo construir un proyecto.
+  Este es un proyecto MULTI-MÓDULO: este pom no genera ningún .jar, solo agrupa a los demás
+  (por eso <packaging>pom</packaging>) y centraliza versiones para que todos los servicios usen las mismas.
+
+  Desde la raíz puedes compilar todo con:   mvn clean verify
+  O solo un servicio (y lo que necesita):  mvn -pl services/auth-service -am package
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!--
+      Heredamos de spring-boot-starter-parent: trae las versiones de cientos de librerías
+      (Hibernate, Jackson, Kafka, etc.) ya probadas juntas. Por eso en los servicios casi nunca
+      escribimos <version> en las dependencias.
+    -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.2</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>pe.kiosko</groupId>
+    <artifactId>kiosko-parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>kiosko</name>
+    <description>E-commerce de práctica con microservicios (Spring Boot + Kafka + PostgreSQL)</description>
+
+    <!-- Cada <module> es una carpeta con su propio pom.xml -->
+    <modules>
+        <module>libs/kiosko-events</module>
+        <module>services/auth-service</module>
+        <module>services/api-gateway</module>
+        <module>services/catalog-service</module>
+        <module>services/order-service</module>
+        <module>services/inventory-service</module>
+        <module>services/payment-service</module>
+        <module>services/notification-service</module>
+    </modules>
+
+    <properties>
+        <java.version>21</java.version>
+        <!-- "Release train" de Spring Cloud compatible con Spring Boot 4.1.x (Gateway, CircuitBreaker...) -->
+        <spring-cloud.version>2025.1.4</spring-cloud.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <!--
+      dependencyManagement NO agrega dependencias: solo fija versiones.
+      Si un módulo declara la dependencia sin <version>, Maven usa la que está aquí.
+    -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- Nuestra propia librería de eventos compartidos -->
+            <dependency>
+                <groupId>pe.kiosko</groupId>
+                <artifactId>kiosko-events</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Empaqueta cada servicio como un .jar ejecutable (java -jar servicio.jar) -->
+                <plugin>
+                    <groupId>org.springframework.boot</groupId>
+                    <artifactId>spring-boot-maven-plugin</artifactId>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
+</project>

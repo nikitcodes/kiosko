@@ -1,0 +1,65 @@
+### =====================================================================================
+### 05 · CATÁLOGO E INVENTARIO (lectura pública; escritura solo ADMIN)
+### =====================================================================================
+
+### 1. Listar productos (público)
+GET {{gateway}}/api/products?page=0&size=10
+
+### 2. Un producto (la 1ra vez va a PostgreSQL; las siguientes salen de Redis)
+GET {{gateway}}/api/products/KIO-CAFE-001
+
+### 3. Varios a la vez (lo que usa order-service internamente)
+GET {{gateway}}/api/products/lookup?skus=KIO-CAFE-001&skus=KIO-CHOC-002
+
+### 4. Stock de un producto (público)
+GET {{gateway}}/api/inventory/KIO-CAFE-001
+
+### 5. Login como ADMIN (la contraseña está en http-client.private.env.json, copiada de tu .env)
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{adminEmail}}", "password": "{{adminPassword}}" }
+
+> {% client.global.set("adminToken", response.body.accessToken); %}
+
+### 6. Crear producto (ADMIN) → 201
+POST {{gateway}}/api/products
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "sku": "KIO-MACA-009",
+  "name": "Maca en polvo 250 g",
+  "description": "Maca negra de Junín.",
+  "price": 24.90
+}
+
+### 7. Actualizar precio (ADMIN) → borra la entrada de la caché (@CacheEvict)
+PUT {{gateway}}/api/products/KIO-CAFE-001
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Café de Chanchamayo 500 g",
+  "description": "Café tostado en grano, altura 1600 m.",
+  "price": 34.90,
+  "active": true
+}
+
+### 8. Reponer stock (ADMIN)
+PUT {{gateway}}/api/inventory/KIO-ALPA-005
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{ "available": 5 }
+
+### 9. Un CLIENTE intentando crear un producto → 403
+POST {{gateway}}/api/products
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "sku": "KIO-HACK-666", "name": "x", "description": "x", "price": 1 }
+
+### 10. Listar usuarios (ADMIN, auth-service)
+GET {{gateway}}/api/auth/admin/users?page=0&size=20
+Authorization: Bearer {{adminToken}}

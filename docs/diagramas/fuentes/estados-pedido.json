@@ -1,0 +1,33 @@
+{
+  "schema_version": 3, "diagram_type": "lifecycle",
+  "meta": { "title": "Estados de un pedido", "locale": "es", "output": "docs/diagramas/estados-pedido.html",
+            "quality_profile": "showcase", "parentHref": "arquitectura.html" },
+  "mainPath": ["pending", "reserved", "confirmed"],
+  "states": [
+    { "id": "pending", "type": "start", "label": "PENDING", "sublabel": "pedido creado", "step": "01",
+      "explanation": "Se crea en OrderService.create junto con el evento order.created en la outbox. El cliente recibe 202." },
+    { "id": "reserved", "type": "waiting", "label": "STOCK_RESERVED", "sublabel": "esperando el pago", "step": "02" },
+    { "id": "confirmed", "type": "success", "label": "CONFIRMED", "sublabel": "pagado", "tag": "final", "step": "03",
+      "explanation": "Al confirmar se publica order.confirmed: notification-service envía el correo e inventory ya descontó el stock." },
+    { "id": "cancelled", "type": "failure", "label": "CANCELLED", "sublabel": "failure_reason guarda el motivo", "tag": "final",
+      "explanation": "Al cancelar se publica order.cancelled. Si ya había reserva, inventory la libera al recibir payment.failed." }
+  ],
+  "transitions": [
+    { "id": "t1", "from": "pending", "to": "reserved", "label": "stock.reserved" },
+    { "id": "t2", "from": "reserved", "to": "confirmed", "label": "payment.completed", "variant": "emphasis" },
+    { "id": "t3", "from": "pending", "to": "cancelled", "label": "stock.rejected", "variant": "security",
+      "note": "sin stock: payment nunca participa" },
+    { "id": "t4", "from": "reserved", "to": "cancelled", "label": "payment.failed", "variant": "security",
+      "note": "compensación: inventory libera la reserva" },
+    { "id": "t5", "from": "pending", "to": "confirmed", "label": "payment.completed llega antes", "variant": "dashed",
+      "note": "no hay orden garantizado entre tópicos distintos" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Estados finales", "items": [
+      "CONFIRMED y CANCELLED no cambian nunca más.",
+      "Un evento tardío o duplicado sobre un pedido final se ignora." ] },
+    { "dot": "cyan", "title": "Cada cambio, un evento", "items": [
+      "confirm() y cancel() escriben order.confirmed / order.cancelled en la outbox.",
+      "@Version evita que dos eventos simultáneos se pisen." ] }
+  ]
+}

@@ -1,0 +1,310 @@
+{
+ "schema_version": 1,
+ "diagram_type": "erd",
+ "meta": {
+  "title": "auth_db: tablas del login",
+  "locale": "es",
+  "output": "docs/diagramas/datos-auth.html",
+  "quality_profile": "showcase"
+ },
+ "layout": {
+  "mode": "grid",
+  "gapX": 72,
+  "gapY": 40
+ },
+ "entities": [
+  {
+   "id": "users",
+   "label": "users",
+   "tag": "identidad",
+   "row": 0,
+   "col": 0,
+   "detail": "Contraseña en BCrypt; secreto TOTP cifrado con AES-256-GCM; nada en claro.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": "pk"
+    },
+    {
+     "name": "email",
+     "type": "varchar(254)",
+     "key": "uk"
+    },
+    {
+     "name": "password_hash",
+     "type": "varchar(255)"
+    },
+    {
+     "name": "full_name",
+     "type": "varchar(120)"
+    },
+    {
+     "name": "role",
+     "type": "varchar(20)"
+    },
+    {
+     "name": "enabled",
+     "type": "boolean"
+    },
+    {
+     "name": "email_verified",
+     "type": "boolean"
+    },
+    {
+     "name": "failed_login_attempts",
+     "type": "integer"
+    },
+    {
+     "name": "locked_until",
+     "type": "timestamptz"
+    },
+    {
+     "name": "totp_secret_encrypted",
+     "type": "varchar(255)"
+    },
+    {
+     "name": "totp_enabled",
+     "type": "boolean"
+    },
+    {
+     "name": "totp_last_used_step",
+     "type": "bigint"
+    },
+    {
+     "name": "password_changed_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz"
+    }
+   ]
+  },
+  {
+   "id": "refresh_tokens",
+   "label": "refresh_tokens",
+   "tag": "sesiones",
+   "row": 0,
+   "col": 1,
+   "detail": "Una fila por refresh token. Las que comparten family_id vienen del mismo login.",
+   "attributes": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "family_id",
+     "type": "uuid"
+    },
+    {
+     "name": "token_hash",
+     "type": "varchar(64)",
+     "key": "uk"
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "revoked_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "replaced_by",
+     "type": "uuid"
+    },
+    {
+     "name": "auth_methods",
+     "type": "varchar(40)"
+    },
+    {
+     "name": "user_agent",
+     "type": "varchar(255)"
+    },
+    {
+     "name": "ip_address",
+     "type": "varchar(64)"
+    }
+   ]
+  },
+  {
+   "id": "one_time_tokens",
+   "label": "one_time_tokens",
+   "tag": "correo",
+   "row": 1,
+   "col": 1,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "purpose",
+     "type": "varchar(30)"
+    },
+    {
+     "name": "token_hash",
+     "type": "varchar(64)",
+     "key": "uk"
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "used_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz"
+    }
+   ]
+  },
+  {
+   "id": "mfa_challenges",
+   "label": "mfa_challenges",
+   "tag": "2FA",
+   "row": 1,
+   "col": 0,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "token_hash",
+     "type": "varchar(64)",
+     "key": "uk"
+    },
+    {
+     "name": "attempts",
+     "type": "integer"
+    },
+    {
+     "name": "expires_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "used_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz"
+    }
+   ]
+  },
+  {
+   "id": "recovery_codes",
+   "label": "recovery_codes",
+   "tag": "2FA",
+   "row": 2,
+   "col": 0,
+   "attributes": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "key": "pk"
+    },
+    {
+     "name": "user_id",
+     "type": "uuid",
+     "key": "fk",
+     "references": "users.id"
+    },
+    {
+     "name": "code_hash",
+     "type": "varchar(64)"
+    },
+    {
+     "name": "used_at",
+     "type": "timestamptz"
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz"
+    }
+   ]
+  }
+ ],
+ "relationships": [
+  {
+   "id": "e1",
+   "from": "users",
+   "to": "refresh_tokens",
+   "label": "sesiones",
+   "fromCardinality": "one",
+   "toCardinality": "many",
+   "toOptional": true
+  },
+  {
+   "id": "e2",
+   "from": "users",
+   "to": "one_time_tokens",
+   "label": "enlaces de correo",
+   "fromCardinality": "one",
+   "toCardinality": "many",
+   "toOptional": true
+  },
+  {
+   "id": "e3",
+   "from": "users",
+   "to": "mfa_challenges",
+   "label": "retos 2FA",
+   "fromCardinality": "one",
+   "toCardinality": "many",
+   "toOptional": true
+  },
+  {
+   "id": "e4",
+   "from": "users",
+   "to": "recovery_codes",
+   "label": "códigos de respaldo",
+   "fromCardinality": "one",
+   "toCardinality": "many",
+   "toOptional": true
+  }
+ ],
+ "cards": [
+  {
+   "dot": "rose",
+   "title": "Qué se guarda de cada secreto",
+   "items": [
+    "Contraseña: hash BCrypt (lento, con sal).",
+    "Refresh, enlaces, retos y códigos: SHA-256 (tienen 256 bits de azar).",
+    "Secreto TOTP: cifrado AES-256-GCM con la llave de .env (hay que poder descifrarlo)."
+   ]
+  }
+ ]
+}

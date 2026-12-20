@@ -1,0 +1,81 @@
+### =====================================================================================
+### 06 · COMPRAS: LA SAGA COMPLETA   (requiere el usuario verificado de 01)
+### Después de crear cada pedido, espera 1-2 segundos y consulta su estado.
+### Mira en paralelo: Kafka UI (http://localhost:8090) y Jaeger (http://localhost:16686).
+### =====================================================================================
+
+### 0. Login como cliente
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+> {% client.global.set("accessToken", response.body.accessToken); %}
+
+### A1. CAMINO FELIZ: crear pedido → 202 Accepted, status PENDING
+POST {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "items": [
+    { "sku": "KIO-CAFE-001", "quantity": 2 },
+    { "sku": "KIO-CHOC-002", "quantity": 3 }
+  ]
+}
+
+> {% client.global.set("orderId", response.body.id); %}
+
+### A2. Consultar estado → CONFIRMED (o CANCELLED si cayó en el 20% de fallo aleatorio del pago)
+GET {{gateway}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+
+### B1. SIN STOCK: la chompa de alpaca tiene 0 unidades
+POST {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "items": [ { "sku": "KIO-ALPA-005", "quantity": 1 } ] }
+
+> {% client.global.set("orderId", response.body.id); %}
+
+### B2. → CANCELLED, failureReason "Stock insuficiente para KIO-ALPA-005"
+GET {{gateway}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+
+### C0. Stock de laptops ANTES (anota "available")
+GET {{gateway}}/api/inventory/KIO-LAPT-007
+
+### C1. PAGO RECHAZADO + COMPENSACIÓN: 2 laptops = 7198 PEN > límite 5000
+POST {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "items": [ { "sku": "KIO-LAPT-007", "quantity": 2 } ] }
+
+> {% client.global.set("orderId", response.body.id); %}
+
+### C2. → CANCELLED, "Pago rechazado: Monto supera el límite..."
+GET {{gateway}}/api/orders/{{orderId}}
+Authorization: Bearer {{accessToken}}
+
+### C3. Stock DESPUÉS: igual que en C0 (inventario reservó 2 y luego los LIBERÓ = compensación)
+GET {{gateway}}/api/inventory/KIO-LAPT-007
+
+### D. Producto inexistente → 400 UNKNOWN_PRODUCT (falla antes de crear nada)
+POST {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "items": [ { "sku": "KIO-NOEXISTE-1", "quantity": 1 } ] }
+
+### E. Mis pedidos
+GET {{gateway}}/api/orders
+Authorization: Bearer {{accessToken}}
+
+### F. Mis notificaciones (correos que mandó notification-service)
+GET {{gateway}}/api/notifications/me
+Authorization: Bearer {{accessToken}}
+
+### G. Los correos también están en Mailpit
+GET {{mailpit}}/api/v1/search?query=to:{{email}}&limit=10

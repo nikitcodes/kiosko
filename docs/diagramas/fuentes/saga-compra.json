@@ -1,0 +1,311 @@
+{
+ "schema_version": 1,
+ "diagram_type": "sequence",
+ "meta": {
+  "title": "Saga de compra: camino feliz",
+  "locale": "es",
+  "output": "docs/diagramas/saga-compra.html",
+  "quality_profile": "showcase",
+  "parentHref": "arquitectura.html"
+ },
+ "participants": [
+  {
+   "id": "client",
+   "type": "frontend",
+   "label": "Cliente",
+   "sublabel": ".http / Postman"
+  },
+  {
+   "id": "gw",
+   "type": "security",
+   "label": "api-gateway",
+   "sublabel": "valida JWT",
+   "explanation": "Verifica firma RS256, exp, iss y aud con la llave pública cacheada. Token malo = 401 aquí mismo."
+  },
+  {
+   "id": "order",
+   "type": "backend",
+   "label": "order-service",
+   "sublabel": "pedido + outbox",
+   "explanation": "OrderPlacementService (sin transacción) pide precios; OrderService.create (@Transactional) guarda pedido, líneas y el evento en outbox_events.",
+   "href": "estados-pedido.html"
+  },
+  {
+   "id": "catalog",
+   "type": "backend",
+   "label": "catalog-service",
+   "sublabel": "precios oficiales"
+  },
+  {
+   "id": "kafka",
+   "type": "messagebus",
+   "label": "Kafka",
+   "sublabel": "key = orderId",
+   "explanation": "Cada tópico tiene 3 particiones. Misma key → misma partición → orden garantizado por pedido. Cada servicio es un consumer group distinto y recibe su propia copia."
+  },
+  {
+   "id": "inv",
+   "type": "backend",
+   "label": "inventory",
+   "sublabel": "reserva stock",
+   "explanation": "SELECT ... FOR UPDATE ORDER BY sku; reserva todo o nada; guarda reservations y el evento en su outbox."
+  },
+  {
+   "id": "pay",
+   "type": "backend",
+   "label": "payment-service",
+   "sublabel": "pasarela simulada"
+  },
+  {
+   "id": "notif",
+   "type": "backend",
+   "label": "notification",
+   "sublabel": "envía correo"
+  }
+ ],
+ "segments": [
+  {
+   "from": 160,
+   "to": 410,
+   "label": "1 · Petición síncrona"
+  },
+  {
+   "from": 420,
+   "to": 570,
+   "label": "2 · Reserva de stock"
+  },
+  {
+   "from": 580,
+   "to": 720,
+   "label": "3 · Cobro"
+  },
+  {
+   "from": 730,
+   "to": 880,
+   "label": "4 · Confirmación"
+  },
+  {
+   "from": 890,
+   "to": 1010,
+   "label": "5 · Consulta del estado"
+  }
+ ],
+ "messages": [
+  {
+   "id": "m1",
+   "from": "client",
+   "to": "gw",
+   "y": 180,
+   "label": "POST /api/orders + Bearer JWT",
+   "variant": "emphasis"
+  },
+  {
+   "id": "m2",
+   "from": "gw",
+   "to": "order",
+   "y": 210,
+   "label": "reenvía (JWT válido)",
+   "variant": "security",
+   "note": "order-service revalida el JWT y exige email_verified"
+  },
+  {
+   "id": "m3",
+   "from": "order",
+   "to": "catalog",
+   "y": 270,
+   "label": "GET /products/lookup?skus=…",
+   "variant": "emphasis",
+   "note": "circuit breaker: 2 s máx; si falla → 503"
+  },
+  {
+   "id": "m4",
+   "from": "catalog",
+   "to": "order",
+   "y": 320,
+   "label": "precios oficiales",
+   "variant": "return",
+   "note": "1 TX: INSERT orders + order_items + outbox_events"
+  },
+  {
+   "id": "m5",
+   "from": "order",
+   "to": "gw",
+   "y": 370,
+   "label": "202 Accepted · PENDING",
+   "variant": "return"
+  },
+  {
+   "id": "m6",
+   "from": "gw",
+   "to": "client",
+   "y": 395,
+   "label": "202 + Location",
+   "variant": "return"
+  },
+  {
+   "id": "m7",
+   "from": "order",
+   "to": "kafka",
+   "y": 440,
+   "label": "order.created (OutboxRelay)",
+   "variant": "dashed",
+   "note": "cada 500 ms; marca published_at tras el ACK"
+  },
+  {
+   "id": "m8",
+   "from": "kafka",
+   "to": "inv",
+   "y": 500,
+   "label": "order.created",
+   "variant": "dashed",
+   "note": "TX: processed_events + FOR UPDATE + reservas"
+  },
+  {
+   "id": "m9",
+   "from": "inv",
+   "to": "kafka",
+   "y": 555,
+   "label": "stock.reserved",
+   "variant": "dashed"
+  },
+  {
+   "id": "m10",
+   "from": "kafka",
+   "to": "order",
+   "y": 600,
+   "label": "stock.reserved → STOCK_RESERVED",
+   "variant": "dashed"
+  },
+  {
+   "id": "m11",
+   "from": "kafka",
+   "to": "pay",
+   "y": 630,
+   "label": "stock.reserved",
+   "variant": "dashed",
+   "note": "≤ 5000 y 80% aprobado; INSERT payments + outbox"
+  },
+  {
+   "id": "m12",
+   "from": "pay",
+   "to": "kafka",
+   "y": 700,
+   "label": "payment.completed",
+   "variant": "dashed"
+  },
+  {
+   "id": "m13",
+   "from": "kafka",
+   "to": "inv",
+   "y": 750,
+   "label": "payment.completed → reserva definitiva",
+   "variant": "dashed"
+  },
+  {
+   "id": "m14",
+   "from": "kafka",
+   "to": "order",
+   "y": 780,
+   "label": "payment.completed → CONFIRMED",
+   "variant": "dashed",
+   "note": "misma TX: outbox order.confirmed"
+  },
+  {
+   "id": "m15",
+   "from": "order",
+   "to": "kafka",
+   "y": 835,
+   "label": "order.confirmed",
+   "variant": "dashed"
+  },
+  {
+   "id": "m16",
+   "from": "kafka",
+   "to": "notif",
+   "y": 865,
+   "label": "order.confirmed → correo",
+   "variant": "dashed"
+  },
+  {
+   "id": "m17",
+   "from": "client",
+   "to": "gw",
+   "y": 910,
+   "label": "GET /api/orders/{id}",
+   "variant": "default"
+  },
+  {
+   "id": "m18",
+   "from": "gw",
+   "to": "order",
+   "y": 935,
+   "label": "reenvía",
+   "variant": "default"
+  },
+  {
+   "id": "m19",
+   "from": "order",
+   "to": "gw",
+   "y": 965,
+   "label": "200 · CONFIRMED",
+   "variant": "return"
+  },
+  {
+   "id": "m20",
+   "from": "gw",
+   "to": "client",
+   "y": 990,
+   "label": "200 · CONFIRMED",
+   "variant": "return"
+  }
+ ],
+ "activations": [
+  {
+   "participant": "gw",
+   "from": 180,
+   "to": 395,
+   "type": "security"
+  },
+  {
+   "participant": "order",
+   "from": 210,
+   "to": 370,
+   "type": "backend"
+  },
+  {
+   "participant": "catalog",
+   "from": 270,
+   "to": 320,
+   "type": "backend"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "amber",
+   "title": "Si no hay stock",
+   "items": [
+    "inventory publica stock.rejected en vez de stock.reserved.",
+    "order-service pasa el pedido a CANCELLED y publica order.cancelled.",
+    "payment-service nunca se entera: no escucha ese tópico."
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Si el pago falla (compensación)",
+   "items": [
+    "payment publica payment.failed.",
+    "inventory LIBERA la reserva: available vuelve a su valor.",
+    "order pasa a CANCELLED y notification avisa al cliente."
+   ]
+  },
+  {
+   "dot": "cyan",
+   "title": "Si Kafka está caído",
+   "items": [
+    "El pedido se guarda igual y el cliente recibe 202.",
+    "La fila queda en outbox_events con published_at NULL.",
+    "Cuando Kafka vuelve, OutboxRelay publica y la saga sigue."
+   ]
+  }
+ ]
+}

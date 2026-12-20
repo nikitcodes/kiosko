@@ -1,0 +1,59 @@
+# CONFIGURACIÓN DE inventory-service
+server:
+  port: 8084
+
+spring:
+  application:
+    name: inventory-service
+  config:
+    import: "optional:file:.env[.properties],optional:file:../../.env[.properties]"
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:5432/inventory_db}
+    username: ${INVENTORY_DB_USER:inventory_user}
+    password: ${INVENTORY_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all                       # el broker confirma cuando el mensaje está guardado de forma segura
+    consumer:
+      group-id: inventory-service         # nombre del grupo de consumidores de este servicio
+      auto-offset-reset: earliest     # si el grupo es nuevo, leer desde el principio del tópico
+    listener:
+      observation-enabled: true       # trazas: el traceId viaja dentro de los mensajes
+    template:
+      observation-enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${AUTH_JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+          issuer-uri: https://auth.kiosko.pe
+          audiences: kiosko-api
+          authorities-claim-name: roles
+          authority-prefix: "ROLE_"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false

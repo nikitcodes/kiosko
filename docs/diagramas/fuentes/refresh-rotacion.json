@@ -1,0 +1,43 @@
+{
+  "schema_version": 1, "diagram_type": "sequence",
+  "meta": { "title": "Refresh token: rotación y detección de reuso", "locale": "es", "output": "docs/diagramas/refresh-rotacion.html",
+            "quality_profile": "showcase", "parentHref": "arquitectura.html" },
+  "participants": [
+    { "id": "user", "type": "frontend", "label": "Usuaria legítima", "sublabel": "tiene R1" },
+    { "id": "thief", "type": "external", "label": "Atacante", "sublabel": "copió R1" },
+    { "id": "svc", "type": "security", "label": "RefreshTokenService", "sublabel": "auth-service",
+      "explanation": "rotate(): busca el hash del token con FOR UPDATE, revoca el usado y crea uno nuevo en la misma familia. Si el token ya estaba revocado, revoca la familia completa. @Transactional(noRollbackFor) para que la revocación se guarde aunque responda 401." },
+    { "id": "db", "type": "database", "label": "refresh_tokens", "sublabel": "auth_db" }
+  ],
+  "segments": [
+    { "from": 160, "to": 360, "label": "Rotación normal" },
+    { "from": 370, "to": 560, "label": "Reuso detectado" },
+    { "from": 570, "to": 680, "label": "Consecuencia" }
+  ],
+  "messages": [
+    { "id": "r1", "from": "user", "to": "svc", "y": 180, "label": "POST /refresh (R1)", "variant": "emphasis" },
+    { "id": "r2", "from": "svc", "to": "db", "y": 210, "label": "SELECT hash(R1) FOR UPDATE", "variant": "default" },
+    { "id": "r3", "from": "db", "to": "svc", "y": 240, "label": "R1 vigente", "variant": "return" },
+    { "id": "r4", "from": "svc", "to": "db", "y": 270, "label": "INSERT R2 · revocar R1", "variant": "emphasis",
+      "note": "misma familia F; replaced_by = R2" },
+    { "id": "r5", "from": "svc", "to": "user", "y": 330, "label": "access nuevo + R2", "variant": "return" },
+    { "id": "r6", "from": "thief", "to": "svc", "y": 390, "label": "POST /refresh (R1)", "variant": "security" },
+    { "id": "r7", "from": "svc", "to": "db", "y": 420, "label": "SELECT hash(R1) FOR UPDATE", "variant": "default" },
+    { "id": "r8", "from": "db", "to": "svc", "y": 450, "label": "R1 ya REVOCADO", "variant": "return",
+      "note": "alguien tiene una copia: no sabemos quién" },
+    { "id": "r9", "from": "svc", "to": "db", "y": 505, "label": "revocar TODA la familia F", "variant": "security" },
+    { "id": "r10", "from": "svc", "to": "thief", "y": 535, "label": "401 INVALID_TOKEN", "variant": "return" },
+    { "id": "r11", "from": "user", "to": "svc", "y": 590, "label": "POST /refresh (R2)", "variant": "default" },
+    { "id": "r12", "from": "svc", "to": "user", "y": 620, "label": "401: sesión cerrada", "variant": "return",
+      "note": "vuelve a entrar con contraseña (+ 2FA)" }
+  ],
+  "cards": [
+    { "dot": "amber", "title": "Por qué revocar a ambos", "items": [
+      "Ante un token reusado no se sabe si lo presenta la víctima o el ladrón.",
+      "Cerrar la familia obliga a reautenticar: el ladrón no tiene la contraseña." ] },
+    { "dot": "cyan", "title": "Detalles del código", "items": [
+      "Solo se guarda SHA-256 del token, nunca el token.",
+      "FOR UPDATE impide que dos refresh simultáneos ganen los dos.",
+      "auth_methods (pwd / pwd,otp) se hereda al rotar." ] }
+  ]
+}

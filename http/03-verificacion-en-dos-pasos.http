@@ -1,0 +1,62 @@
+### =====================================================================================
+### 03 · VERIFICACIÓN EN DOS PASOS (2FA / TOTP)   (requiere 01 y el login de 02)
+### Necesitas Google Authenticator, Microsoft Authenticator o Authy en tu celular.
+### =====================================================================================
+
+### 0. Login (por si el token venció)
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+> {% client.global.set("accessToken", response.body.accessToken); %}
+
+### 1. Iniciar la configuración → devuelve "secret" y "otpauthUri"
+POST {{gateway}}/api/auth/2fa/setup
+Authorization: Bearer {{accessToken}}
+
+> {%
+    client.global.set("totpSecret", response.body.secret);
+    client.log("En tu app: '+' → 'Ingresar clave de configuración' → pega este secreto: " + response.body.secret);
+%}
+
+### 2. Activar: REEMPLAZA 000000 por el código de 6 dígitos que muestra tu app.
+###    Pide también tu contraseña (step-up): un token robado no basta para activar el 2FA.
+###    Respuesta: 8 códigos de recuperación (guárdalos: solo se muestran ahora).
+POST {{gateway}}/api/auth/2fa/enable
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "password": "{{password}}", "code": "000000" }
+
+> {% client.global.set("recoveryCode", response.body.recoveryCodes[0]); %}
+
+### 3. Login ahora devuelve mfaRequired=true y un mfaToken (aún SIN tokens de acceso)
+POST {{gateway}}/api/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+> {% client.global.set("mfaToken", response.body.mfaToken); %}
+
+### 4. Segundo paso: REEMPLAZA 000000 por el código actual de la app → tokens con amr=["pwd","otp"]
+POST {{gateway}}/api/auth/login/2fa
+Content-Type: application/json
+
+{ "mfaToken": "{{mfaToken}}", "code": "000000" }
+
+> {% client.global.set("accessToken", response.body.accessToken); %}
+
+### 5. Alternativa: completar el login con un CÓDIGO DE RECUPERACIÓN (sirve una sola vez)
+###    (repite el paso 3 antes, para tener un mfaToken nuevo)
+POST {{gateway}}/api/auth/login/2fa
+Content-Type: application/json
+
+{ "mfaToken": "{{mfaToken}}", "code": "{{recoveryCode}}" }
+
+### 6. Desactivar el 2FA: exige contraseña Y un código válido (REEMPLAZA 000000)
+POST {{gateway}}/api/auth/2fa/disable
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{ "password": "{{password}}", "code": "000000" }
